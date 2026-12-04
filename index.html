@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Experiment Graph Maker</title>
+<style>
+:root{--bg:#f3f6f4;--card:#fff;--ink:#17262b;--mute:#5d6f73;--line:#d5dfdc;--acc:#0f766e;--acc-ink:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#10191b;--card:#172326;--ink:#e6efed;--mute:#9bb0b2;--line:#2a3d40;--acc:#2dd4bf;--acc-ink:#06201d}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Georgia,"Times New Roman",serif;padding:20px 14px 40px}
+main{max-width:980px;margin:0 auto}
+h1{font-size:1.9rem;margin:0 0 4px;letter-spacing:-.01em}
+.sub{color:var(--mute);margin:0 0 20px;font-family:system-ui,sans-serif;font-size:.95rem}
+.grid{display:grid;grid-template-columns:1fr;gap:16px}
+@media(min-width:860px){.grid{grid-template-columns:340px 1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;font-family:system-ui,sans-serif}
+label{display:block;font-size:.85rem;color:var(--mute);margin:10px 0 4px}
+input,select,textarea{width:100%;font:inherit;font-size:.95rem;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+table{width:100%;border-collapse:collapse;margin-top:6px}
+th{font-size:.8rem;color:var(--mute);font-weight:600;text-align:left;padding:0 0 4px}
+td{padding:3px 3px 3px 0}
+td:last-child{width:34px;padding-right:0}
+td input{padding:6px 8px}
+.scroll{max-height:260px;overflow-y:auto}
+button{font:inherit;font-size:.92rem;padding:8px 12px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.primary{background:var(--acc);color:var(--acc-ink);border-color:var(--acc);font-weight:600}
+button.x{padding:4px 8px;color:var(--mute)}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.chk{display:flex;gap:8px;align-items:center;margin-top:12px;font-size:.92rem;color:var(--ink)}
+.chk input{width:auto}
+canvas{width:100%;height:auto;border-radius:6px;border:1px solid var(--line);background:#fff;display:block}
+#msg{min-height:1.4em;margin:8px 0 0;font-size:.9rem;color:var(--mute)}
+#msg.err{color:#c0392b}
+details{margin-top:12px}
+summary{cursor:pointer;color:var(--mute);font-size:.88rem}
+dialog{width:min(780px,94vw);border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);padding:16px;font-family:system-ui,sans-serif}
+dialog::backdrop{background:rgba(0,0,0,.5)}
+dialog h2{margin:0 0 6px;font:bold 1.3rem Georgia,serif}
+.pgrid{display:grid;grid-template-columns:1fr;gap:16px}
+@media(min-width:640px){.pgrid{grid-template-columns:260px 1fr}}
+#sheet{width:auto;max-width:100%;height:min(66vh,540px);margin:0 auto}
+.hint{font-size:.85rem;color:var(--mute);margin:12px 0 0}
+#printarea{display:none}
+@media print{body>*{display:none!important}body>#printarea{display:block!important}body{padding:0;background:#fff}#pimg{display:block}}
+</style>
+</head>
+<body>
+<main>
+<h1>Experiment Graph Maker</h1>
+<p class="sub">Enter your data, get a graph, download it as an image. Works for any subject.</p>
+<div class="grid">
+<section class="card">
+  <label for="name" style="margin-top:0">Experiment name</label>
+  <input id="name" value="Verification of Ohm's Law" maxlength="80">
+  <div class="row2">
+    <div><label for="xl">X-axis label</label><input id="xl" value="Voltage (V)"></div>
+    <div><label for="yl">Y-axis label</label><input id="yl" value="Current (A)"></div>
+  </div>
+  <label for="type">Graph type</label>
+  <select id="type">
+    <option value="scatter">Scatter (points)</option>
+    <option value="line">Line</option>
+    <option value="bar">Bar (X can be text)</option>
+  </select>
+  <div class="chk"><input type="checkbox" id="fit" checked><label for="fit" style="margin:0;color:inherit">Show best-fit line and equation</label></div>
+  <label>Data</label>
+  <div class="scroll"><table><thead><tr><th>X</th><th>Y</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+  <div class="btns"><button id="add">Add row</button><button id="clear">Clear data</button></div>
+  <details>
+    <summary>Paste from Excel or Sheets</summary>
+    <label for="paste">Two columns: X then Y, one pair per line</label>
+    <textarea id="paste" rows="4" placeholder="1&#9;2.1&#10;2&#9;3.9&#10;3&#9;6.2"></textarea>
+    <div class="btns"><button id="load">Load pasted data</button></div>
+  </details>
+</section>
+<section class="card">
+  <canvas id="cv" width="1200" height="800"></canvas>
+  <p id="msg" role="status"></p>
+  <div class="btns"><button class="primary" id="dl">Download PNG</button><button id="printbtn">Print on graph paper</button></div>
+</section>
+</div>
+</main>
+<dialog id="pd">
+  <h2>Print graph</h2>
+  <div class="pgrid">
+    <div>
+      <label for="paper" style="margin-top:0">Paper</label>
+      <select id="paper">
+        <option value="nb">Graph paper, notebook 20.1 × 25.1 cm</option>
+        <option value="a4g">Graph paper, A4 21 × 29.7 cm</option>
+        <option value="a4">Plain A4 with light grid</option>
+      </select>
+      <label for="pmode">What to print</label>
+      <select id="pmode">
+        <option value="full">Full graph</option>
+        <option value="points">Points only (draw the line yourself)</option>
+        <option value="blank">Blank outline (plot the points yourself)</option>
+        <option value="marks">Tiny marks only (nothing written)</option>
+      </select>
+      <div class="chk"><input type="checkbox" id="conn" checked><label for="conn" style="margin:0;color:inherit">Join the points with tiny dashes (tiny marks only)</label></div>
+      <p class="hint">Tiny marks only prints just the paper and very small dashes for the axis steps and your points, so pencil lines cover them. Nothing is written on the sheet, so the scale to use is shown below for you to write by hand. The other options also print axes, numbers, title, labels and the scale. In your browser's print window set Margins to None and Scale to 100%.</p>
+      <p class="hint" id="scaleinfo" style="color:var(--ink)"></p>
+      <div class="btns"><button class="primary" id="doprint">Print</button><button id="dlsheet">Download PNG</button><button id="closep">Close</button></div>
+    </div>
+    <canvas id="sheet" aria-label="Print preview"></canvas>
+  </div>
+</dialog>
+<div id="printarea"><img id="pimg" alt="Graph sheet to print"></div>
+<style id="pagecss"></style>
+<script>
+const $=id=>document.getElementById(id);
+const cv=$('cv'),ctx=cv.getContext('2d');
+const rows=$('rows');
+const INK='#17262b',MUTE='#5d6f73',GRID='#e3eae8',ACC='#0f766e',FIT='#c2410c';
+
+function addRow(x='',y=''){
+  const tr=document.createElement('tr');
+  tr.innerHTML='<td><input class="x" aria-label="X value"></td><td><input class="y" aria-label="Y value" inputmode="decimal"></td><td><button class="x" aria-label="Remove row">&times;</button></td>';
+  tr.querySelector('input.x').value=x;tr.querySelector('input.y').value=y;
+  tr.querySelector('button').onclick=()=>{tr.remove();draw()};
+  tr.querySelectorAll('input').forEach(i=>i.oninput=draw);
+  rows.appendChild(tr);
+}
+function setData(pairs){rows.innerHTML='';pairs.forEach(p=>addRow(p[0],p[1]));if(!pairs.length)addRow();draw()}
+function getData(){
+  const bar=$('type').value==='bar',out=[];
+  rows.querySelectorAll('tr').forEach(tr=>{
+    const xs=tr.querySelector('input.x').value.trim(),ys=tr.querySelector('input.y').value.trim();
+    if(xs===''&&ys==='')return;
+    const y=parseFloat(ys),x=bar?xs:parseFloat(xs);
+    if(xs===''||isNaN(y)||(!bar&&isNaN(x)))out.push({bad:true});else out.push({x,y});
+  });
+  return out;
+}
+function niceTicks(min,max,n=6){
+  if(min===max){min-=1;max+=1}
+  const raw=(max-min)/n,p=Math.pow(10,Math.floor(Math.log10(raw))),f=raw/p;
+  const step=(f<1.5?1:f<3?2:f<7?5:10)*p;
+  const lo=Math.floor(min/step+1e-9)*step,hi=Math.ceil(max/step-1e-9)*step,t=[];
+  for(let v=lo;v<=hi+step/2;v+=step)t.push(+v.toPrecision(12));
+  return t;
+}
+const fmt=v=>String(+v.toPrecision(6));
+function regress(d){
+  const n=d.length;if(n<2)return null;
+  const sx=d.reduce((a,p)=>a+p.x,0),sy=d.reduce((a,p)=>a+p.y,0);
+  const sxx=d.reduce((a,p)=>a+p.x*p.x,0),sxy=d.reduce((a,p)=>a+p.x*p.y,0);
+  const den=n*sxx-sx*sx;if(Math.abs(den)<1e-12)return null;
+  const m=(n*sxy-sx*sy)/den,b=(sy-m*sx)/n,my=sy/n;
+  const ssTot=d.reduce((a,p)=>a+(p.y-my)**2,0),ssRes=d.reduce((a,p)=>a+(p.y-(m*p.x+b))**2,0);
+  return{m,b,r2:ssTot===0?1:1-ssRes/ssTot};
+}
+function msg(t,err){const e=$('msg');e.textContent=t;e.className=err?'err':''}
+
+function draw(){
+  const W=cv.width,H=cv.height;
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);
+  const type=$('type').value,all=getData();
+  const bad=all.some(p=>p.bad),d=all.filter(p=>!p.bad);
+  ctx.textBaseline='alphabetic';
+  // title
+  ctx.fillStyle=INK;ctx.font='bold 38px Georgia,serif';ctx.textAlign='center';
+  ctx.fillText($('name').value||'Untitled experiment',W/2,64);
+  if(!d.length){
+    ctx.fillStyle=MUTE;ctx.font='28px system-ui,sans-serif';
+    ctx.fillText('Add at least one data point to see your graph',W/2,H/2);
+    msg(bad?'Some rows are incomplete or not numbers. Fix them or remove them.':'',bad);return;
+  }
+  const L=130,R=60,T=100,B=130,pw=W-L-R,ph=H-T-B;
+  let xs,xt,ys=d.map(p=>p.y);
+  let ymin=Math.min(...ys),ymax=Math.max(...ys);
+  if(type==='bar'){ymin=Math.min(0,ymin);ymax=Math.max(0,ymax)}
+  const yt=niceTicks(ymin,ymax),y0=yt[0],y1=yt[yt.length-1];
+  let data=d.slice();
+  if(type==='line')data.sort((a,b)=>a.x-b.x);
+  let X;
+  if(type==='bar'){
+    xt=null;const n=data.length;X=i=>L+pw*(i+.5)/n;
+  }else{
+    xs=data.map(p=>p.x);xt=niceTicks(Math.min(...xs),Math.max(...xs));
+    const x0=xt[0],x1=xt[xt.length-1];X=(v)=>L+pw*(v-x0)/(x1-x0);
+  }
+  const Y=v=>T+ph*(1-(v-y0)/(y1-y0));
+  // grid + y ticks
+  ctx.font='24px system-ui,sans-serif';ctx.textAlign='right';ctx.lineWidth=1;
+  yt.forEach(v=>{
+    ctx.strokeStyle=GRID;ctx.beginPath();ctx.moveTo(L,Y(v));ctx.lineTo(L+pw,Y(v));ctx.stroke();
+    ctx.fillStyle=MUTE;ctx.fillText(fmt(v),L-12,Y(v)+8);
+  });
+  ctx.textAlign='center';
+  if(xt){
+    const x0=xt[0],x1=xt[xt.length-1];
+    xt.forEach(v=>{
+      const px=L+pw*(v-x0)/(x1-x0);
+      ctx.strokeStyle=GRID;ctx.beginPath();ctx.moveTo(px,T);ctx.lineTo(px,T+ph);ctx.stroke();
+      ctx.fillStyle=MUTE;ctx.fillText(fmt(v),px,T+ph+34);
+    });
+  }else{
+    data.forEach((p,i)=>{
+      let s=String(p.x);if(s.length>12)s=s.slice(0,11)+'…';
+      ctx.fillStyle=MUTE;ctx.fillText(s,X(i),T+ph+34);
+    });
+  }
+  // axes
+  ctx.strokeStyle=INK;ctx.lineWidth=2;ctx.beginPath();
+  ctx.moveTo(L,T);ctx.lineTo(L,T+ph);ctx.lineTo(L+pw,T+ph);ctx.stroke();
+  // series
+  if(type==='bar'){
+    const n=data.length,bw=Math.min(110,pw/n*.6),base=Y(Math.max(y0,Math.min(0,y1)));
+    ctx.fillStyle=ACC;
+    data.forEach((p,i)=>{const yy=Y(p.y);ctx.fillRect(X(i)-bw/2,Math.min(yy,base),bw,Math.abs(base-yy))});
+  }else{
+    if(type==='line'){
+      ctx.strokeStyle=ACC;ctx.lineWidth=4;ctx.beginPath();
+      data.forEach((p,i)=>{i?ctx.lineTo(X(p.x),Y(p.y)):ctx.moveTo(X(p.x),Y(p.y))});ctx.stroke();
+    }
+    ctx.fillStyle=ACC;
+    data.forEach(p=>{ctx.beginPath();ctx.arc(X(p.x),Y(p.y),8,0,7);ctx.fill()});
+  }
+  // best fit
+  let note='';
+  if($('fit').checked){
+    if(type==='bar')note='Best-fit line is not available for bar graphs.';
+    else{
+      const r=regress(data);
+      if(!r)note='Best-fit line needs at least 2 points with different X values.';
+      else{
+        const x0=xt[0],x1=xt[xt.length-1];
+        ctx.save();ctx.beginPath();ctx.rect(L,T,pw,ph);ctx.clip();
+        ctx.strokeStyle=FIT;ctx.lineWidth=3;ctx.setLineDash([14,10]);ctx.beginPath();
+        ctx.moveTo(X(x0),Y(r.m*x0+r.b));ctx.lineTo(X(x1),Y(r.m*x1+r.b));ctx.stroke();ctx.restore();
+        const eq='y = '+fmt(r.m)+'x '+(r.b<0?'− ':'+ ')+fmt(Math.abs(r.b))+'   R² = '+r.r2.toFixed(4);
+        ctx.font='bold 26px system-ui,sans-serif';ctx.textAlign='left';
+        const tw=ctx.measureText(eq).width;
+        ctx.fillStyle='rgba(255,255,255,.9)';ctx.fillRect(L+16,T+10,tw+24,44);
+        ctx.fillStyle=FIT;ctx.fillText(eq,L+28,T+42);
+      }
+    }
+  }
+  // axis labels
+  ctx.fillStyle=INK;ctx.font='28px Georgia,serif';ctx.textAlign='center';
+  ctx.fillText($('xl').value,L+pw/2,H-28);
+  ctx.save();ctx.translate(36,T+ph/2);ctx.rotate(-Math.PI/2);ctx.fillText($('yl').value,0,0);ctx.restore();
+  msg(bad?'Some rows are incomplete or not numbers, so they were skipped.':note,bad);
+}
+
+const PAPERS={nb:{w:20.1,h:25.1,grid:true},a4g:{w:21,h:29.7,grid:true},a4:{w:21,h:29.7,grid:false}};
+function drawSheet(c,key,mode){
+  const P=PAPERS[key],S=100;$('scaleinfo').textContent='';
+  c.width=Math.round(P.w*S);c.height=Math.round(P.h*S);
+  const g=c.getContext('2d'),W=c.width,H=c.height,INKP='#111';
+  g.fillStyle='#fff';g.fillRect(0,0,W,H);
+  const gx=(P.w-Math.floor(P.w))/2,gy=(P.h-Math.floor(P.h))/2;
+  if(P.grid){
+    const st=k=>k%10?(k%5?['#cfdccb',1]:['#9fbb9f',1.8]):['#5f8a6c',2.8];
+    for(let k=0;gx+k*.1<=P.w+.001;k++){const[col,w]=st(k),x=Math.round((gx+k*.1)*S)+.5;g.strokeStyle=col;g.lineWidth=w;g.beginPath();g.moveTo(x,0);g.lineTo(x,H);g.stroke()}
+    for(let k=0;gy+k*.1<=P.h+.001;k++){const[col,w]=st(k),y=Math.round((gy+k*.1)*S)+.5;g.strokeStyle=col;g.lineWidth=w;g.beginPath();g.moveTo(0,y);g.lineTo(W,y);g.stroke()}
+  }
+  const type=$('type').value,bar=type==='bar',d=getData().filter(p=>!p.bad);
+  if(!d.length){g.fillStyle='#555';g.font='40px system-ui,sans-serif';g.textAlign='center';g.fillText('Enter data first',W/2,H/2);return}
+  const data=d.slice();if(type==='line')data.sort((a,b)=>a.x-b.x);
+  const ys=data.map(p=>p.y);let ymin=Math.min(...ys),ymax=Math.max(...ys);
+  if(bar){ymin=Math.min(0,ymin);ymax=Math.max(0,ymax)}
+  const yt=niceTicks(ymin,ymax),ny=yt.length-1,y0=yt[0],y1=yt[ny];
+  let xt=null,nx;
+  if(bar)nx=data.length;else{const xs=data.map(p=>p.x);xt=niceTicks(Math.min(...xs),Math.max(...xs));nx=xt.length-1}
+  const aw=Math.floor(P.w)-4,ah=Math.floor(P.h)-7;
+  const cx=Math.min(bar?4:99,Math.max(1,Math.floor(aw/nx))),cy=Math.max(1,Math.floor(ah/ny));
+  const pw=nx*cx,ph=ny*cy,L=gx+3,T=gy+3;
+  const X=bar?i=>(L+(i+.5)*cx)*S:v=>(L+pw*(v-xt[0])/(xt[nx]-xt[0]))*S;
+  const Y=v=>(T+ph*(1-(v-y0)/(y1-y0)))*S;
+  const txt=(s,x,y,f,col,al)=>{g.font=f;g.textAlign=al||'center';g.lineJoin='round';g.lineWidth=8;g.strokeStyle='#fff';g.strokeText(s,x,y);g.fillStyle=col;g.fillText(s,x,y)};
+  if(!P.grid){
+    g.strokeStyle='#d5dfdc';g.lineWidth=1.5;
+    yt.forEach(v=>{g.beginPath();g.moveTo(L*S,Y(v));g.lineTo((L+pw)*S,Y(v));g.stroke()});
+    for(let i=0;i<=nx;i++){const x=(L+i*cx)*S;g.beginPath();g.moveTo(x,T*S);g.lineTo(x,(T+ph)*S);g.stroke()}
+  }
+  if(mode==='marks'){
+    const b=(T+ph)*S;g.strokeStyle=INKP;g.lineWidth=2.5;
+    yt.forEach(v=>{g.beginPath();g.moveTo(L*S-10,Y(v));g.lineTo(L*S+10,Y(v));g.stroke()});
+    for(let i=0;i<(bar?nx:nx+1);i++){const x=bar?X(i):(L+i*cx)*S;g.beginPath();g.moveTo(x,b-10);g.lineTo(x,b+10);g.stroke()}
+    if($('conn').checked&&!bar&&data.length>1){
+      const s=data.slice().sort((a,b)=>a.x-b.x);g.save();g.lineWidth=2;g.setLineDash([8,10]);g.beginPath();
+      s.forEach((p,i)=>{i?g.lineTo(X(p.x),Y(p.y)):g.moveTo(X(p.x),Y(p.y))});g.stroke();g.restore();
+    }
+    data.forEach((p,i)=>{const px=bar?X(i):X(p.x),py=Y(p.y);g.beginPath();g.moveTo(px-7,py);g.lineTo(px+7,py);g.stroke()});
+    $('scaleinfo').textContent=(bar?'X marks: '+data.map(p=>p.x).join(', '):'X marks, left to right: '+xt.map(fmt).join(', ')+' (1 cm = '+fmt((xt[1]-xt[0])/cx)+')')+'. Y marks, bottom to top: '+yt.map(fmt).join(', ')+' (1 cm = '+fmt((yt[1]-yt[0])/cy)+').';
+    return;
+  }
+  const bot=(T+ph)*S;
+  g.strokeStyle=INKP;g.lineWidth=5;g.beginPath();g.moveTo(L*S,T*S-20);g.lineTo(L*S,bot);g.lineTo((L+pw)*S+20,bot);g.stroke();
+  g.lineWidth=4;
+  const tf='34px system-ui,sans-serif';
+  yt.forEach(v=>{g.beginPath();g.moveTo(L*S-18,Y(v));g.lineTo(L*S,Y(v));g.stroke();txt(fmt(v),L*S-28,Y(v)+11,tf,INKP,'right')});
+  if(bar)data.forEach((p,i)=>{let s=String(p.x);if(s.length>10)s=s.slice(0,9)+'…';txt(s,X(i),bot+55,tf,INKP)});
+  else xt.forEach((v,i)=>{const x=(L+i*cx)*S;g.beginPath();g.moveTo(x,bot);g.lineTo(x,bot+18);g.stroke();txt(fmt(v),x,bot+55,tf,INKP)});
+  txt($('name').value||'Untitled experiment',W/2,(gy+1.5)*S,'bold 54px Georgia,serif',INKP);
+  txt($('xl').value,(L+pw/2)*S,bot+110,'40px Georgia,serif',INKP);
+  g.save();g.translate((gx+.9)*S,(T+ph/2)*S);g.rotate(-Math.PI/2);txt($('yl').value,0,0,'40px Georgia,serif',INKP);g.restore();
+  const ysc=fmt((yt[1]-yt[0])/cy);
+  txt('Scale   '+(bar?'':'X-axis: 1 cm = '+fmt((xt[1]-xt[0])/cx)+'    ')+'Y-axis: 1 cm = '+ysc,W/2,(gy+Math.floor(P.h)-.7)*S,'30px system-ui,sans-serif','#333');
+  const full=mode==='full';
+  if(mode==='blank')return;
+  if(full&&bar){
+    const bw=cx*S*.6,base=Y(Math.max(y0,Math.min(0,y1)));g.fillStyle=ACC;
+    data.forEach((p,i)=>g.fillRect(X(i)-bw/2,Math.min(Y(p.y),base),bw,Math.abs(base-Y(p.y))));
+  }else{
+    if(full&&type==='line'){g.strokeStyle=ACC;g.lineWidth=6;g.beginPath();data.forEach((p,i)=>{i?g.lineTo(X(p.x),Y(p.y)):g.moveTo(X(p.x),Y(p.y))});g.stroke()}
+    g.fillStyle=full?ACC:INKP;
+    data.forEach((p,i)=>{g.beginPath();g.arc(bar?X(i):X(p.x),Y(p.y),full?12:10,0,7);g.fill()});
+    const r=full&&!bar&&$('fit').checked?regress(data):null;
+    if(r){
+      g.save();g.beginPath();g.rect(L*S,T*S,pw*S,ph*S);g.clip();
+      g.strokeStyle=FIT;g.lineWidth=5;g.setLineDash([24,16]);g.beginPath();
+      g.moveTo(X(xt[0]),Y(r.m*xt[0]+r.b));g.lineTo(X(xt[nx]),Y(r.m*xt[nx]+r.b));g.stroke();g.restore();
+      txt('y = '+fmt(r.m)+'x '+(r.b<0?'− ':'+ ')+fmt(Math.abs(r.b))+'    R² = '+r.r2.toFixed(4),(L+.4)*S,(T+.9)*S,'bold 34px system-ui,sans-serif',FIT,'left');
+    }
+  }
+}
+const refreshSheet=()=>drawSheet($('sheet'),$('paper').value,$('pmode').value);
+$('printbtn').onclick=()=>{$('pd').showModal();refreshSheet()};
+$('closep').onclick=()=>$('pd').close();
+['paper','pmode','conn'].forEach(id=>$(id).addEventListener('input',refreshSheet));
+$('dlsheet').onclick=()=>{refreshSheet();const a=document.createElement('a');a.download='graph-sheet.png';a.href=$('sheet').toDataURL('image/png');a.click()};
+$('doprint').onclick=()=>{
+  refreshSheet();const P=PAPERS[$('paper').value],im=$('pimg');
+  $('pagecss').textContent='@page{size:'+P.w+'cm '+P.h+'cm;margin:0}';
+  im.style.width=P.w+'cm';im.style.height=P.h+'cm';im.src=$('sheet').toDataURL('image/png');
+  (im.decode?im.decode():Promise.resolve()).catch(()=>{}).then(()=>window.print());
+};
+$('add').onclick=()=>{addRow();rows.lastChild.querySelector('input').focus()};
+$('clear').onclick=()=>setData([]);
+$('load').onclick=()=>{
+  const pairs=$('paste').value.split(/\r?\n/).map(l=>l.trim()).filter(Boolean)
+    .map(l=>l.split(/[\t,; ]+/)).filter(a=>a.length>=2).map(a=>[a[0],a[1]]);
+  if(!pairs.length){msg('Nothing to load. Paste two columns, one pair per line.',true);return}
+  setData(pairs);$('paste').value='';
+};
+$('dl').onclick=()=>{
+  const a=document.createElement('a');
+  const nm=($('name').value||'graph').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'graph';
+  a.download=nm+'.png';a.href=cv.toDataURL('image/png');a.click();
+};
+['name','xl','yl','type','fit'].forEach(id=>$(id).addEventListener('input',draw));
+setData([[1,0.11],[2,0.19],[3,0.32],[4,0.41],[5,0.49]]);
+</script>
+</body>
+</html>
